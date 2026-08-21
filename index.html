@@ -1,0 +1,513 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Cultus Lake Build Tracker</title>
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#0f1a14">
+<link rel="icon" href="icon-192.png">
+<style>
+  :root{
+    --bg:#0f1a14;
+    --surface:#16221c;
+    --surface-2:#1d2b23;
+    --border:rgba(255,255,255,0.08);
+    --border-strong:rgba(255,255,255,0.16);
+    --text:#f0efec;
+    --text-2:#a9b3ad;
+    --text-3:#6f7a74;
+    --accent:#1d9e75;
+    --accent-text:#e1f5ee;
+    --bike:#378ADD;
+    --run:#e0764a;
+    --swim:#5DCAA5;
+    --gym:#9a9890;
+    --radius:14px;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  }
+  *{box-sizing:border-box;}
+  body{
+    margin:0; background:var(--bg); color:var(--text);
+    -webkit-font-smoothing:antialiased;
+    padding-bottom:48px;
+  }
+  header{
+    position:sticky; top:0; z-index:10;
+    background:var(--bg);
+    padding: calc(env(safe-area-inset-top) + 16px) 20px 12px;
+    border-bottom:0.5px solid var(--border);
+  }
+  h1{ font-size:19px; font-weight:600; margin:0 0 2px; letter-spacing:-0.01em; }
+  .sub{ font-size:13px; color:var(--text-2); margin:0; }
+  .progress-row{ display:flex; align-items:center; gap:10px; margin-top:14px; }
+  .progress-track{ flex:1; height:6px; border-radius:3px; background:var(--surface-2); overflow:hidden; }
+  .progress-fill{ height:100%; background:var(--accent); border-radius:3px; transition:width .3s ease; }
+  .progress-label{ font-size:12px; color:var(--text-2); white-space:nowrap; font-variant-numeric:tabular-nums; }
+
+  .tabs{
+    display:flex; gap:6px; overflow-x:auto; padding:14px 20px 0;
+    scrollbar-width:none;
+  }
+  .tabs::-webkit-scrollbar{ display:none; }
+  .tab{
+    flex:0 0 auto; padding:8px 14px; border-radius:999px;
+    font-size:13px; font-weight:500; color:var(--text-2);
+    background:var(--surface); border:0.5px solid var(--border);
+    white-space:nowrap;
+  }
+  .tab.active{ background:var(--accent); color:#04342c; border-color:var(--accent); }
+
+  main{ padding:16px 20px 20px; max-width:640px; margin:0 auto; }
+
+  .day{
+    background:var(--surface); border:0.5px solid var(--border);
+    border-radius:var(--radius); margin-bottom:12px; overflow:hidden;
+  }
+  .day-head{
+    display:flex; align-items:baseline; justify-content:space-between;
+    padding:12px 16px 8px;
+  }
+  .day-name{ font-size:14px; font-weight:600; }
+  .day-date{ font-size:12px; color:var(--text-3); }
+  .day-note{ font-size:12px; color:var(--text-3); padding:0 16px 10px; margin-top:-4px; }
+
+  .sessions{ display:flex; flex-direction:column; }
+  .session{
+    display:flex; align-items:center; gap:12px;
+    padding:12px 16px; border-top:0.5px solid var(--border);
+    cursor:pointer; -webkit-tap-highlight-color:transparent;
+  }
+  .session:active{ background:var(--surface-2); }
+  .dot{ width:8px; height:8px; border-radius:50%; flex:0 0 auto; }
+  .session-body{ flex:1; min-width:0; }
+  .session-title{ font-size:14px; font-weight:500; margin:0 0 2px; }
+  .session-detail{ font-size:12.5px; color:var(--text-2); margin:0; line-height:1.4; }
+  .session-status{ flex:0 0 auto; }
+  .check{
+    width:22px; height:22px; border-radius:50%; border:1.5px solid var(--border-strong);
+    display:flex; align-items:center; justify-content:center; font-size:13px; color:var(--text-3);
+  }
+  .check.done{ background:var(--accent); border-color:var(--accent); color:#04342c; }
+  .logged-values{ font-size:11.5px; color:var(--text-3); margin-top:3px; font-variant-numeric:tabular-nums; }
+
+  .rest .session-title{ color:var(--text-2); }
+
+  /* modal */
+  .overlay{
+    position:fixed; inset:0; background:rgba(0,0,0,0.55);
+    display:none; align-items:flex-end; justify-content:center; z-index:100;
+  }
+  .overlay.open{ display:flex; }
+  .sheet{
+    background:var(--surface); width:100%; max-width:640px;
+    border-radius:20px 20px 0 0; padding:20px 20px calc(env(safe-area-inset-bottom) + 20px);
+    border-top:0.5px solid var(--border-strong);
+  }
+  .sheet-head{ display:flex; align-items:flex-start; justify-content:space-between; margin-bottom:4px; }
+  .sheet-title{ font-size:17px; font-weight:600; margin:0; }
+  .sheet-sub{ font-size:13px; color:var(--text-2); margin:2px 0 16px; line-height:1.4; }
+  .close-btn{
+    background:none; border:none; color:var(--text-2); font-size:20px; padding:4px 8px; line-height:1;
+  }
+  .field-row{ display:flex; gap:10px; margin-bottom:12px; }
+  .field{ flex:1; }
+  .field label{ display:block; font-size:12px; color:var(--text-2); margin-bottom:5px; }
+  .field input{
+    width:100%; background:var(--surface-2); border:0.5px solid var(--border-strong);
+    border-radius:10px; padding:10px 12px; font-size:15px; color:var(--text);
+    font-variant-numeric:tabular-nums;
+  }
+  .field input:focus{ outline:2px solid var(--accent); outline-offset:-1px; }
+  .btn-row{ display:flex; gap:10px; margin-top:6px; }
+  .btn{
+    flex:1; padding:12px; border-radius:10px; font-size:15px; font-weight:500;
+    border:0.5px solid var(--border-strong); background:transparent; color:var(--text);
+  }
+  .btn.primary{ background:var(--accent); border-color:var(--accent); color:#04342c; }
+  .btn.danger{ color:#f0997b; }
+  .err{ font-size:12.5px; color:#f0997b; margin:-6px 0 12px; display:none; }
+  .err.show{ display:block; }
+
+  .install-hint{
+    margin:0 20px 16px; padding:12px 14px; background:var(--surface);
+    border:0.5px solid var(--border); border-radius:var(--radius);
+    font-size:12.5px; color:var(--text-2); line-height:1.5; display:none;
+  }
+  .install-hint.show{ display:block; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Cultus Lake build</h1>
+  <p class="sub">3-week build &middot; Aug 24 &ndash; Sept 20</p>
+  <div class="progress-row">
+    <div class="progress-track"><div class="progress-fill" id="progressFill" style="width:0%"></div></div>
+    <span class="progress-label" id="progressLabel">0 / 0 logged</span>
+  </div>
+</header>
+
+<div class="tabs" id="tabs"></div>
+
+<div class="install-hint" id="installHint">
+  Add to your home screen for offline access: open the Share menu in Safari and choose "Add to Home Screen".
+</div>
+
+<main id="main"></main>
+
+<div class="overlay" id="overlay">
+  <div class="sheet" id="sheet"></div>
+</div>
+
+<script>
+const SPORT_COLOR = { bike:'var(--bike)', run:'var(--run)', swim:'var(--swim)', gym:'var(--gym)', rest:'var(--text-3)' };
+const SPORT_LABEL = { bike:'Bike', run:'Run', swim:'Swim', gym:'Gym', rest:'Rest' };
+const NOMIO = 'Nomio shot';
+
+function d(dateStr, dayName, note, sessions){
+  return { date: dateStr, dayName, note: note || null, sessions };
+}
+function s(id, sport, title, detail, tag){
+  return { id, sport, title, detail, tag: tag || null };
+}
+
+const WEEKS = [
+  {
+    label: 'Week 1', range: 'Aug 24–30',
+    days: [
+      d('Aug 24','Mon', null, [
+        s('w1-mon-gym','gym','Gym','Upper body / light, easy spin 30–40min Z1–2 after'),
+      ]),
+      d('Aug 25','Tue', null, [
+        s('w1-tue-swim','swim','AM swim','Short, race-pace focused — e.g. 8x100m @ target pace, generous rest'),
+        s('w1-tue-bike','bike','Club bike','3x12min sweet spot @ 195–205W (88–93% FTP), 5min easy between', NOMIO),
+      ]),
+      d('Aug 26','Wed', null, [
+        s('w1-wed-ride','bike','Easy ride','≤90min Z1–2, full stretch afterward'),
+      ]),
+      d('Aug 27','Thu', null, [
+        s('w1-thu-gym','gym','Gym','Light'),
+        s('w1-thu-run','run','Club run — track','6x1km @ 10K pace, 90s jog rest', NOMIO),
+      ]),
+      d('Aug 28','Fri', null, [
+        s('w1-fri-swim','swim','Swim','Short, race-pace focused'),
+      ]),
+      d('Aug 29','Sat', null, [
+        s('w1-sat-bike','bike','Long ride','1.5–2hrs, TT position: 2–3x12min @ sweet spot', NOMIO),
+        s('w1-sat-run','run','Brick run','15–20min race effort off the bike', NOMIO),
+      ]),
+      d('Aug 30','Sun', null, [
+        s('w1-sun-swim','swim','OW swim','Easy'),
+        s('w1-sun-run','run','Long run','60–70min easy/moderate'),
+      ]),
+    ]
+  },
+  {
+    label: 'Week 2', range: 'Aug 31–Sept 6',
+    days: [
+      d('Aug 31','Mon', null, [
+        s('w2-mon-gym','gym','Gym','Upper body / light, easy spin 30–40min after'),
+      ]),
+      d('Sep 1','Tue', null, [
+        s('w2-tue-swim','swim','AM swim','Short, race-pace focused'),
+        s('w2-tue-bike','bike','Club bike','2x20min threshold @ 200–210W (90–95% FTP)', NOMIO),
+      ]),
+      d('Sep 2','Wed', null, [
+        s('w2-wed-ride','bike','Easy ride','≤90min Z1–2 + stretch'),
+      ]),
+      d('Sep 3','Thu', null, [
+        s('w2-thu-gym','gym','Gym','Light'),
+        s('w2-thu-run','run','Club run — track','5x1km @ 5K–10K pace (faster than wk1), full rest', NOMIO),
+      ]),
+      d('Sep 4','Fri', null, [
+        s('w2-fri-swim','swim','Swim','Short and crisp'),
+      ]),
+      d('Sep 5','Sat', 'Peak intensity week', [
+        s('w2-sat-bike','bike','Long ride','~1.5hrs, TT position: 2x15–20min @ threshold', NOMIO),
+        s('w2-sat-run','run','Brick run','20min race pace', NOMIO),
+      ]),
+      d('Sep 6','Sun', null, [
+        s('w2-sun-swim','swim','OW swim','Easy'),
+        s('w2-sun-run','run','Long run','50–60min, last 10min at race pace'),
+      ]),
+    ]
+  },
+  {
+    label: 'Week 3', range: 'Sept 7–13',
+    days: [
+      d('Sep 7','Mon', null, [
+        s('w3-mon-gym','gym','Gym','Very light, easy spin 20–30min after'),
+      ]),
+      d('Sep 8','Tue', null, [
+        s('w3-tue-swim','swim','AM swim','Short, race-pace focused'),
+        s('w3-tue-bike','bike','Club bike','4x5min @ race pace (~200W), full recovery — turnover, not fatigue'),
+      ]),
+      d('Sep 9','Wed', null, [
+        s('w3-wed-ride','bike','Easy ride','≤60min easy + stretch'),
+      ]),
+      d('Sep 10','Thu', null, [
+        s('w3-thu-run','run','Club run — track','4x800m @ race pace, full rest — sharp and short'),
+      ]),
+      d('Sep 11','Fri', null, [
+        s('w3-fri-swim','swim','Swim','Easy, short'),
+      ]),
+      d('Sep 12','Sat', null, [
+        s('w3-sat-bike','bike','Long ride','60–75min, mostly Z2 with 2–3 short race-pace bursts', NOMIO),
+        s('w3-sat-run','run','Brick run','10–15min, race effort', NOMIO),
+      ]),
+      d('Sep 13','Sun', null, [
+        s('w3-sun-swim','swim','OW swim','Short'),
+        s('w3-sun-run','run','Long run','40–45min easy — shakeout, not a workout'),
+      ]),
+    ]
+  },
+  {
+    label: 'Taper', range: 'Sept 14–20',
+    days: [
+      d('Sep 14','Mon', 'No Nomio from here', [
+        s('tp-mon-run','run','Easy run','Short and easy'),
+      ]),
+      d('Sep 15','Tue', 'Beet It loading starts', [
+        s('tp-tue-bike','bike','Easy spin','Short, legs-only'),
+      ]),
+      d('Sep 16','Wed', null, [
+        s('tp-wed-swim','swim','Easy swim','Short, feel-good pace'),
+      ]),
+      d('Sep 17','Thu', null, [
+        s('tp-thu-run','run','Openers','Short run with a few strides at race pace'),
+      ]),
+      d('Sep 18','Fri', null, [
+        s('tp-fri-bike','bike','Easy spin','Short, openers on the TT bike'),
+      ]),
+      d('Sep 19','Sat', null, [
+        s('tp-sat-rest','rest','Rest / shakeout','Light movement only, race morning logistics'),
+      ]),
+      d('Sep 20','Sun', 'Race day — Plasmaide pre-race', [
+        s('race-day','rest','Cultus Lake Standard Triathlon','1500m swim / 40km bike / 10km run — race day'),
+      ]),
+    ]
+  },
+];
+
+const LOG_KEY = 'cultus-build-logs-v1';
+function loadLogs(){ try{ return JSON.parse(localStorage.getItem(LOG_KEY)) || {}; }catch(e){ return {}; } }
+function saveLogs(logs){ localStorage.setItem(LOG_KEY, JSON.stringify(logs)); }
+let logs = loadLogs();
+
+let activeWeek = 0;
+const tabsEl = document.getElementById('tabs');
+const mainEl = document.getElementById('main');
+const overlay = document.getElementById('overlay');
+const sheet = document.getElementById('sheet');
+
+function fmt(v, unit){ return (v === undefined || v === null || v === '') ? null : `${v}${unit || ''}`; }
+
+function sessionSummaryLine(sessionId, sport){
+  const l = logs[sessionId];
+  if(!l) return null;
+  if(sport === 'bike'){
+    const parts = [fmt(l.time), fmt(l.power,'W'), fmt(l.speed,'km/h'), fmt(l.hr,'bpm')].filter(Boolean);
+    return parts.join(' · ');
+  }
+  if(sport === 'run'){
+    const parts = [fmt(l.time), fmt(l.pace,'/km'), fmt(l.hr,'bpm')].filter(Boolean);
+    return parts.join(' · ');
+  }
+  if(sport === 'swim'){
+    const parts = [fmt(l.distance,'m'), fmt(l.pace,'/100m')].filter(Boolean);
+    return parts.join(' · ');
+  }
+  return 'Completed';
+}
+
+function isLogged(sessionId){ return !!logs[sessionId]; }
+
+function render(){
+  tabsEl.innerHTML = '';
+  WEEKS.forEach((w, i) => {
+    const btn = document.createElement('button');
+    btn.className = 'tab' + (i === activeWeek ? ' active' : '');
+    btn.textContent = w.label;
+    btn.onclick = () => { activeWeek = i; render(); };
+    tabsEl.appendChild(btn);
+  });
+
+  const week = WEEKS[activeWeek];
+  mainEl.innerHTML = '';
+
+  let totalLoggable = 0, totalDone = 0;
+  WEEKS.forEach(w => w.days.forEach(day => day.sessions.forEach(sess => {
+    if(sess.sport !== 'rest'){ totalLoggable++; if(isLogged(sess.id)) totalDone++; }
+  })));
+  document.getElementById('progressFill').style.width = totalLoggable ? `${Math.round(100*totalDone/totalLoggable)}%` : '0%';
+  document.getElementById('progressLabel').textContent = `${totalDone} / ${totalLoggable} logged`;
+
+  week.days.forEach(day => {
+    const dayEl = document.createElement('div');
+    dayEl.className = 'day';
+
+    const head = document.createElement('div');
+    head.className = 'day-head';
+    head.innerHTML = `<span class="day-name">${day.dayName}</span><span class="day-date">${day.date}</span>`;
+    dayEl.appendChild(head);
+
+    if(day.note){
+      const note = document.createElement('div');
+      note.className = 'day-note';
+      note.textContent = day.note;
+      dayEl.appendChild(note);
+    }
+
+    const sessWrap = document.createElement('div');
+    sessWrap.className = 'sessions';
+
+    day.sessions.forEach(sess => {
+      const row = document.createElement('div');
+      row.className = 'session' + (sess.sport === 'rest' ? ' rest' : '');
+      row.onclick = () => openSheet(sess);
+
+      const logged = isLogged(sess.id);
+      const summary = sessionSummaryLine(sess.id, sess.sport);
+
+      row.innerHTML = `
+        <span class="dot" style="background:${SPORT_COLOR[sess.sport]}"></span>
+        <div class="session-body">
+          <p class="session-title">${sess.title}${sess.tag ? ` <span style="color:var(--text-3);font-weight:400;font-size:11.5px;">· ${sess.tag}</span>` : ''}</p>
+          <p class="session-detail">${sess.detail}</p>
+          ${logged && summary ? `<p class="logged-values">${summary}</p>` : ''}
+        </div>
+        <div class="session-status">
+          <div class="check ${logged ? 'done' : ''}">${logged ? '✓' : ''}</div>
+        </div>
+      `;
+      sessWrap.appendChild(row);
+    });
+
+    dayEl.appendChild(sessWrap);
+    mainEl.appendChild(dayEl);
+  });
+}
+
+function closeSheet(){ overlay.classList.remove('open'); sheet.innerHTML = ''; }
+overlay.addEventListener('click', (e) => { if(e.target === overlay) closeSheet(); });
+
+function openSheet(sess){
+  const existing = logs[sess.id] || {};
+  let fieldsHtml = '';
+
+  if(sess.sport === 'bike'){
+    fieldsHtml = `
+      <div class="field-row">
+        <div class="field"><label>Time (mm:ss)</label><input id="f-time" inputmode="numeric" placeholder="45:00" value="${existing.time || ''}"></div>
+        <div class="field"><label>Avg power (W)</label><input id="f-power" inputmode="decimal" placeholder="205" value="${existing.power || ''}"></div>
+      </div>
+      <div class="field-row">
+        <div class="field"><label>Avg speed (km/h)</label><input id="f-speed" inputmode="decimal" placeholder="34.5" value="${existing.speed || ''}"></div>
+        <div class="field"><label>Avg HR (bpm)</label><input id="f-hr" inputmode="numeric" placeholder="158" value="${existing.hr || ''}"></div>
+      </div>
+    `;
+  } else if(sess.sport === 'run'){
+    fieldsHtml = `
+      <div class="field-row">
+        <div class="field"><label>Time (mm:ss)</label><input id="f-time" inputmode="numeric" placeholder="24:30" value="${existing.time || ''}"></div>
+        <div class="field"><label>Avg pace (/km)</label><input id="f-pace" inputmode="numeric" placeholder="4:15" value="${existing.pace || ''}"></div>
+      </div>
+      <div class="field-row">
+        <div class="field"><label>Avg HR (bpm)</label><input id="f-hr" inputmode="numeric" placeholder="162" value="${existing.hr || ''}"></div>
+      </div>
+    `;
+  } else if(sess.sport === 'swim'){
+    fieldsHtml = `
+      <div class="field-row">
+        <div class="field"><label>Distance (m)</label><input id="f-distance" inputmode="numeric" placeholder="1600" value="${existing.distance || ''}"></div>
+        <div class="field"><label>Avg pace (/100m)</label><input id="f-pace" inputmode="numeric" placeholder="1:55" value="${existing.pace || ''}"></div>
+      </div>
+    `;
+  } else {
+    fieldsHtml = `<p class="sheet-sub" style="margin-top:-8px;">Mark this as done — no metrics to log.</p>`;
+  }
+
+  sheet.innerHTML = `
+    <div class="sheet-head">
+      <div>
+        <p class="sheet-title">${sess.title}</p>
+        <p class="sheet-sub">${sess.detail}${sess.tag ? ` &middot; ${sess.tag}` : ''}</p>
+      </div>
+      <button class="close-btn" id="closeBtn">&times;</button>
+    </div>
+    ${fieldsHtml}
+    <p class="err" id="errMsg">Enter at least one value before saving.</p>
+    <div class="btn-row">
+      ${isLogged(sess.id) ? '<button class="btn danger" id="clearBtn">Clear</button>' : ''}
+      <button class="btn primary" id="saveBtn">${isLogged(sess.id) ? 'Update' : 'Save'}</button>
+    </div>
+  `;
+  overlay.classList.add('open');
+  document.getElementById('closeBtn').onclick = closeSheet;
+
+  const clearBtn = document.getElementById('clearBtn');
+  if(clearBtn) clearBtn.onclick = () => {
+    delete logs[sess.id];
+    saveLogs(logs);
+    closeSheet();
+    render();
+  };
+
+  document.getElementById('saveBtn').onclick = () => {
+    let entry = {};
+    if(sess.sport === 'bike'){
+      entry = {
+        time: document.getElementById('f-time').value.trim(),
+        power: document.getElementById('f-power').value.trim(),
+        speed: document.getElementById('f-speed').value.trim(),
+        hr: document.getElementById('f-hr').value.trim(),
+      };
+    } else if(sess.sport === 'run'){
+      entry = {
+        time: document.getElementById('f-time').value.trim(),
+        pace: document.getElementById('f-pace').value.trim(),
+        hr: document.getElementById('f-hr').value.trim(),
+      };
+    } else if(sess.sport === 'swim'){
+      entry = {
+        distance: document.getElementById('f-distance').value.trim(),
+        pace: document.getElementById('f-pace').value.trim(),
+      };
+    } else {
+      entry = { done: true };
+    }
+
+    const hasValue = Object.values(entry).some(v => v !== '' && v !== undefined);
+    if(!hasValue){
+      document.getElementById('errMsg').classList.add('show');
+      return;
+    }
+    entry.loggedAt = new Date().toISOString();
+    logs[sess.id] = entry;
+    saveLogs(logs);
+    closeSheet();
+    render();
+  };
+}
+
+render();
+
+if('serviceWorker' in navigator){
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('sw.js').catch(() => {});
+  });
+}
+
+const isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone;
+const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent);
+if(isIOS && !isStandalone){
+  document.getElementById('installHint').classList.add('show');
+}
+</script>
+
+</body>
+</html>
